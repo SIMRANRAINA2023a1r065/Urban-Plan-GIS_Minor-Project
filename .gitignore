@@ -1,0 +1,10 @@
+*.pbf
+*.zip
+*.tif
+*.gpkg
+*.graphml
+*.csv.gz
+__pycache__/
+.pytest_cache/
+node_modules/
+Urban-Plan-GIS_Minor-Project/
