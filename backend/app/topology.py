@@ -47,20 +47,17 @@ def topology_checks(min_overlap_m2=1.0):
                 except Exception:
                     pass
 
+    line_list = [ln for g in roads for ln in _lines(g)]
+    line_tree = STRtree(line_list)
     G = nx.Graph()
-    for g in roads:
-        for ln in _lines(g):
-            c = list(ln.coords)
-            a = (round(c[0][0]), round(c[0][1]))
-            b = (round(c[-1][0]), round(c[-1][1]))
-            if G.has_edge(a, b):
-                G[a][b]["length"] += ln.length
-            else:
-                G.add_edge(a, b, length=ln.length)
+    G.add_nodes_from(range(len(line_list)))
+    for i, ln in enumerate(line_list):
+        for j in line_tree.query(ln, predicate="dwithin", distance=2.0):
+            j = int(j)
+            if j > i:
+                G.add_edge(i, j)
     comps = list(nx.connected_components(G))
-    comp_len = [
-        sum(d["length"] for _, _, d in G.subgraph(c).edges(data=True)) for c in comps
-    ]
+    comp_len = [sum(line_list[i].length for i in c) for c in comps]
     return {
         "buildings_checked": len(buildings),
         "roads_checked": len(roads),
