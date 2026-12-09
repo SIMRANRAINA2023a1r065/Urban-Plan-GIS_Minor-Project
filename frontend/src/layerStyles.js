@@ -23,8 +23,8 @@ export const LAYER_META = {
     color: COLORS.poor,
   },
   settlements: { label: "Settlements", color: COLORS.settlementPoor },
-  vegetation_loss: { label: "Vegetation loss", color: COLORS.vegLoss },
-  vegetation_gain: { label: "Vegetation gain", color: COLORS.vegGain },
+  vegetation_loss: { label: "Vegetation loss (needs Sentinel-2 data)", color: COLORS.vegLoss },
+  vegetation_gain: { label: "Vegetation gain (needs Sentinel-2 data)", color: COLORS.vegGain },
   change_new: { label: "New (candidate)", color: COLORS.changeNew },
   change_lost: { label: "Lost (candidate)", color: COLORS.changeLost },
 };

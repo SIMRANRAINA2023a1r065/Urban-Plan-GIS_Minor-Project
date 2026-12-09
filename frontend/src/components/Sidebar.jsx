@@ -146,6 +146,12 @@ export default function Sidebar({ layerNames, visible, onToggle, stats, busy, ru
         <button className="btn" onClick={onFit} disabled={layerNames.length === 0}>
           Zoom to data
         </button>
+        <button
+          className="btn"
+          onClick={() => window.open(`${api.BASE}/report?window=all`, "_blank")}
+        >
+          Download report
+        </button>
       </section>
 
       <section className="panel">
