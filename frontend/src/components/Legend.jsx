@@ -9,6 +9,8 @@ const ITEMS = [
   { label: "Other settlement", color: COLORS.settlementOk, type: "outline" },
   { label: "Vegetation loss", color: COLORS.vegLoss, type: "fill" },
   { label: "Vegetation gain", color: COLORS.vegGain, type: "fill" },
+  { label: "New (candidate)", color: COLORS.changeNew, type: "outline" },
+  { label: "Lost (candidate)", color: COLORS.changeLost, type: "outline" },
 ];
 
 export default function Legend() {

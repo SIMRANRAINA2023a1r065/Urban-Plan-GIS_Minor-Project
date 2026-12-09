@@ -1,7 +1,7 @@
 const SECTIONS = [
   {
     key: "buildings",
-    title: "Buildings (JDA)",
+    title: "Buildings (model-predicted)",
     items: [
       ["count", "Buildings"],
       ["built_up_area_m2", "Built-up area (m²)"],
@@ -9,7 +9,7 @@ const SECTIONS = [
   },
   {
     key: "roads",
-    title: "Roads (PWD)",
+    title: "Roads (OSM + predicted)",
     items: [
       ["segments", "Road segments"],
       ["length_km", "Total length (km)"],

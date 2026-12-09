@@ -42,7 +42,7 @@ LAYER_DIR = DATA_DIR / "layers"
 LAYER_DIR.mkdir(parents=True, exist_ok=True)
 META_FILE = DATA_DIR / "meta.json"
 
-LAYER_NAMES = ["buildings", "roads", "buildings_connectivity", "settlements", "vegetation_loss", "vegetation_gain"]
+LAYER_NAMES = ["buildings", "roads", "buildings_connectivity", "settlements", "vegetation_loss", "vegetation_gain", "change_new", "change_lost"]
 UPLOADABLE = {"buildings", "roads"}
 MAX_SIDE = 2048  # rasters larger than this are downsampled before analysis
 
@@ -475,7 +475,12 @@ def get_layer(name: str):
         raise HTTPException(404, f"Unknown layer '{name}'.")
     return load_layer(name)
 
-
+@app.get("/api/topology")
+def topology():
+    from .topology import topology_checks
+    return topology_checks()
+from .report import router as report_router
+app.include_router(report_router)
 @app.get("/api/stats")
 def stats():
     out = dict(load_meta())
