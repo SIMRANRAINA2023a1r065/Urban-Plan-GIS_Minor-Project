@@ -479,6 +479,8 @@ def get_layer(name: str):
 def topology():
     from .topology import topology_checks
     return topology_checks()
+from .report import router as report_router
+app.include_router(report_router)
 @app.get("/api/stats")
 def stats():
     out = dict(load_meta())
