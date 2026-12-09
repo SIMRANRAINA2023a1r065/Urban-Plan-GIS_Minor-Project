@@ -42,7 +42,7 @@ LAYER_DIR = DATA_DIR / "layers"
 LAYER_DIR.mkdir(parents=True, exist_ok=True)
 META_FILE = DATA_DIR / "meta.json"
 
-LAYER_NAMES = ["buildings", "roads", "buildings_connectivity", "settlements", "vegetation_loss", "vegetation_gain"]
+LAYER_NAMES = ["buildings", "roads", "buildings_connectivity", "settlements", "vegetation_loss", "vegetation_gain", "change_new", "change_lost"]
 UPLOADABLE = {"buildings", "roads"}
 MAX_SIDE = 2048  # rasters larger than this are downsampled before analysis
 
