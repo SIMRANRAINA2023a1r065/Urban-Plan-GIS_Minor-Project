@@ -11,6 +11,8 @@ export const COLORS = {
   settlementOk: "#0ea5e9",
   vegLoss: "#7c2d12",
   vegGain: "#15803d",
+  changeNew: "#f97316",
+  changeLost: "#d946ef",
 };
 
 export const LAYER_META = {
@@ -23,6 +25,8 @@ export const LAYER_META = {
   settlements: { label: "Settlements", color: COLORS.settlementPoor },
   vegetation_loss: { label: "Vegetation loss", color: COLORS.vegLoss },
   vegetation_gain: { label: "Vegetation gain", color: COLORS.vegGain },
+  change_new: { label: "New (candidate)", color: COLORS.changeNew },
+  change_lost: { label: "Lost (candidate)", color: COLORS.changeLost },
 };
 
 // Draw order: first = bottom, last = top
@@ -32,6 +36,8 @@ const LAYER_ORDER = [
   "settlements",
   "buildings",
   "buildings_connectivity",
+  "change_new",
+  "change_lost",
   "roads",
 ];
 
@@ -52,33 +58,33 @@ export function getLayerStyle(name) {
         const poor = isTrue(f?.properties?.poor);
         return poor
           ? {
-              color: COLORS.poorEdge,
-              fillColor: COLORS.poor,
-              weight: 2,
-              fillOpacity: 0.95,
-            }
+            color: COLORS.poorEdge,
+            fillColor: COLORS.poor,
+            weight: 2,
+            fillOpacity: 0.95,
+          }
           : {
-              color: COLORS.good,
-              fillColor: COLORS.good,
-              weight: 1,
-              fillOpacity: 0.65,
-            };
+            color: COLORS.good,
+            fillColor: COLORS.good,
+            weight: 1,
+            fillOpacity: 0.65,
+          };
       };
     case "settlements":
       return (f) =>
         isTrue(f?.properties?.poorly_connected)
           ? {
-              color: COLORS.settlementPoor,
-              fillColor: COLORS.settlementPoor,
-              weight: 3,
-              fillOpacity: 0.12,
-            }
+            color: COLORS.settlementPoor,
+            fillColor: COLORS.settlementPoor,
+            weight: 3,
+            fillOpacity: 0.12,
+          }
           : {
-              color: COLORS.settlementOk,
-              fillColor: COLORS.settlementOk,
-              weight: 2,
-              fillOpacity: 0.08,
-            };
+            color: COLORS.settlementOk,
+            fillColor: COLORS.settlementOk,
+            weight: 2,
+            fillOpacity: 0.08,
+          };
     case "vegetation_loss":
       return () => ({
         color: COLORS.vegLoss,
@@ -92,6 +98,21 @@ export function getLayerStyle(name) {
         fillColor: COLORS.vegGain,
         weight: 1,
         fillOpacity: 0.6,
+      });
+    case "change_new":
+      return () => ({
+        color: COLORS.changeNew,
+        weight: 3,
+        fill: false,
+        opacity: 1,
+      });
+    case "change_lost":
+      return () => ({
+        color: COLORS.changeLost,
+        weight: 3,
+        fill: false,
+        opacity: 1,
+        dashArray: "6 4",
       });
     default:
       return () => ({ color: "#64748b", weight: 1, fillOpacity: 0.3 });
@@ -109,6 +130,8 @@ const FIELD_LABELS = {
   mean_dist_m: "Mean distance to road (m)",
   pct_poor: "Poorly connected (%)",
   poorly_connected: "Poorly connected",
+  window: "Study window",
+  status: "Status",
 };
 const BOOL_FIELDS = ["poor", "poorly_connected"];
 
@@ -117,7 +140,7 @@ const esc = (s) =>
     /[&<>"']/g,
     (c) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
+      c
       ],
   );
 
