@@ -8,12 +8,14 @@ Routes (see frontend README):
   POST /api/vegetation/change        form: before, after (GeoTIFF), red, nir (1-based band numbers)
   GET  /api/layers, /api/layers/{name}, /api/stats
 """
+from contextlib import asynccontextmanager
 import json
 import os
 import shutil
 import tempfile
 from pathlib import Path
 
+from dotenv import load_dotenv
 import numpy as np
 import rasterio
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -30,6 +32,10 @@ from shapely.strtree import STRtree
 from skimage.filters import threshold_otsu
 from skimage.morphology import skeletonize
 
+from . import db
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
 # ---------------------------------------------------------------- setup
 DATA_DIR = Path(os.getenv("DATA_DIR", "./data"))
 LAYER_DIR = DATA_DIR / "layers"
@@ -40,7 +46,14 @@ LAYER_NAMES = ["buildings", "roads", "buildings_connectivity", "settlements", "v
 UPLOADABLE = {"buildings", "roads"}
 MAX_SIDE = 2048  # rasters larger than this are downsampled before analysis
 
-app = FastAPI(title="Urban Planning Intelligence API", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    db.init_db()
+    yield
+
+
+app = FastAPI(title="Urban Planning Intelligence API", version="1.0.0", lifespan=lifespan)
 origins = [o.strip() for o in os.getenv(
     "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")]
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])
@@ -52,19 +65,27 @@ def empty_fc():
 
 
 def load_layer(name):
+    if db.db_enabled():
+        return db.load_layer_db(name)
     p = LAYER_DIR / f"{name}.geojson"
     return json.loads(p.read_text()) if p.exists() else empty_fc()
 
 
 def save_layer(name, fc):
+    if db.db_enabled():
+        db.save_layer_db(name, fc)
     (LAYER_DIR / f"{name}.geojson").write_text(json.dumps(fc))
 
 
 def load_meta():
+    if db.db_enabled():
+        return db.load_meta_db()
     return json.loads(META_FILE.read_text()) if META_FILE.exists() else {}
 
 
 def save_meta(meta):
+    if db.db_enabled():
+        db.save_meta_db(meta)
     META_FILE.write_text(json.dumps(meta))
 
 
@@ -426,9 +447,21 @@ def vegetation_change(before: UploadFile = File(...), after: UploadFile = File(.
 
 
 # ---------------------------------------------------------------- endpoints: read
+@app.get("/")
+def root():
+    return {
+        "status": "ok",
+        "service": app.title,
+        "docs": "/docs",
+        "endpoints": ["/api/health", "/api/layers", "/api/layers/{name}", "/api/stats"],
+    }
+
+
 @app.get("/api/health")
 def health():
-    return {"status": "ok"}
+    if db.db_enabled():
+        return {"status": "ok", **db.check_db()}
+    return {"status": "ok", "database": "file"}
 
 
 @app.get("/api/layers")
@@ -446,16 +479,35 @@ def get_layer(name: str):
 @app.get("/api/stats")
 def stats():
     out = dict(load_meta())
-    b = to_metric(fc_geoms(load_layer("buildings")))
-    r = to_metric(fc_geoms(load_layer("roads")))
-    out["buildings"] = {"count": len(b), "total_area_m2": round(sum(g.area for g in b), 1)}
-    out["roads"] = {"count": len(r), "total_length_km": round(sum(g.length for g in r) / 1000, 2)}
-    out["layers"] = {n: len(load_layer(n)["features"]) for n in LAYER_NAMES}
+    if db.db_enabled():
+        out.update(db.spatial_summary_db(LAYER_NAMES))
+    else:
+        b = to_metric(fc_geoms(load_layer("buildings")))
+        r = to_metric(fc_geoms(load_layer("roads")))
+        built_up_m2 = round(sum(g.area for g in b), 1)
+        road_km = round(sum(g.length for g in r) / 1000, 2)
+        out["buildings"] = {"count": len(b), "total_area_m2": built_up_m2, "built_up_area_m2": built_up_m2}
+        out["roads"] = {"count": len(r), "segments": len(r), "total_length_km": road_km, "length_km": road_km}
+        out["layers"] = {n: len(load_layer(n)["features"]) for n in LAYER_NAMES}
+    if "connectivity" in out:
+        c = dict(out["connectivity"])
+        c.setdefault("buildings", c.get("buildings_checked", 0))
+        c.setdefault("poorly_connected_buildings", c.get("poorly_connected", 0))
+        c.setdefault("poorly_connected_settlements", c.get("poor_settlements", 0))
+        out["connectivity"] = c
+    if "vegetation" in out:
+        v = dict(out["vegetation"])
+        v.setdefault("mean_ndvi_t1", v.get("mean_ndvi_before"))
+        v.setdefault("mean_ndvi_t2", v.get("mean_ndvi_after"))
+        v.setdefault("loss_area_ha", v.get("loss_ha"))
+        out["vegetation"] = v
     return out
 
 
 @app.delete("/api/layers")
 def reset():
+    if db.db_enabled():
+        db.delete_all_db()
     for n in LAYER_NAMES:
         (LAYER_DIR / f"{n}.geojson").unlink(missing_ok=True)
     META_FILE.unlink(missing_ok=True)

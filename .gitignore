@@ -8,3 +8,9 @@ __pycache__/
 .pytest_cache/
 node_modules/
 Urban-Plan-GIS_Minor-Project/
+venv/
+**/venv/
+node_modules/
+frontend/dist/
+__pycache__/
+.env
