@@ -53,7 +53,7 @@ export default function Sidebar({ layerNames, visible, onToggle, stats, busy, ru
           disabled={!img || off}
           onClick={() => run("Extracting buildings…", () => api.extractBuildings(img), "Buildings extracted.")}
         >
-          Extract buildings (JDA)
+          Extract buildings
         </button>
         <button
           className="btn primary"
@@ -95,7 +95,7 @@ export default function Sidebar({ layerNames, visible, onToggle, stats, busy, ru
           className="btn primary"
           disabled={!canConnect || off}
           onClick={() =>
-            run("Analysing connectivity…", () => api.analyseConnectivity(Number(dist) || 100), "Connectivity analysis complete.")
+            run("Analysing green cover…", () => api.analyseConnectivity(Number(dist) || 100), "Connectivity analysis complete.")
           }
         >
           Find poorly connected areas

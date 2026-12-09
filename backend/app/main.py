@@ -475,7 +475,10 @@ def get_layer(name: str):
         raise HTTPException(404, f"Unknown layer '{name}'.")
     return load_layer(name)
 
-
+@app.get("/api/topology")
+def topology():
+    from .topology import topology_checks
+    return topology_checks()
 @app.get("/api/stats")
 def stats():
     out = dict(load_meta())
