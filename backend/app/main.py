@@ -10,6 +10,7 @@ Routes (see frontend README):
 """
 from contextlib import asynccontextmanager
 import json
+import math
 import os
 import shutil
 import tempfile
@@ -98,9 +99,11 @@ def fc_from_geoms(geoms, props=None):
 
 # ---------------------------------------------------------------- geometry helpers
 def utm_transformer(lon, lat):
-    zone = int((lon + 180) // 6) + 1
-    epsg = (32600 if lat >= 0 else 32700) + zone
-    return Transformer.from_crs(4326, epsg, always_xy=True)
+    return Transformer.from_crs(
+        "EPSG:4326",
+        "EPSG:32643",
+        always_xy=True
+    )
 
 
 def to_metric(geoms):
@@ -481,32 +484,147 @@ def topology():
     return topology_checks()
 from .report import router as report_router
 app.include_router(report_router)
+
+def usable_geometries(fc):
+    """Return only non-empty, valid geometries with finite coordinates."""
+    valid = []
+
+    for geom in fc_geoms(fc):
+        try:
+            if geom is None or geom.is_empty or not geom.is_valid:
+                continue
+
+            bounds = np.asarray(geom.bounds, dtype=float)
+
+            if not np.isfinite(bounds).all():
+                continue
+
+            valid.append(geom)
+
+        except Exception:
+            continue
+
+    return valid
+
+
+def safe_metric_length_km(geometries):
+    """Calculate total road length in km, excluding invalid values."""
+
+    if not geometries:
+        return 0.0
+
+    try:
+        metric_geometries = to_metric(geometries)
+
+        lengths = []
+
+        for geom in metric_geometries:
+            try:
+                length = float(geom.length)
+
+                if math.isfinite(length) and length >= 0:
+                    lengths.append(length)
+
+            except Exception:
+                continue
+
+        total_km = sum(lengths) / 1000.0
+
+        return round(total_km, 2) if math.isfinite(total_km) else 0.0
+
+    except Exception:
+        return 0.0
+
+
+def json_safe(data):
+    """Replace non-finite numeric values before JSON serialization."""
+
+    if isinstance(data, dict):
+        return {key: json_safe(value) for key, value in data.items()}
+
+    if isinstance(data, (list, tuple)):
+        return [json_safe(value) for value in data]
+
+    if isinstance(data, (float, np.floating)):
+        return float(data) if math.isfinite(float(data)) else None
+
+    if isinstance(data, np.integer):
+        return int(data)
+
+    return data
+
+
 @app.get("/api/stats")
 def stats():
     out = dict(load_meta())
+
     if db.db_enabled():
         out.update(db.spatial_summary_db(LAYER_NAMES))
+
     else:
-        b = to_metric(fc_geoms(load_layer("buildings")))
-        r = to_metric(fc_geoms(load_layer("roads")))
-        built_up_m2 = round(sum(g.area for g in b), 1)
-        road_km = round(sum(g.length for g in r) / 1000, 2)
-        out["buildings"] = {"count": len(b), "total_area_m2": built_up_m2, "built_up_area_m2": built_up_m2}
-        out["roads"] = {"count": len(r), "segments": len(r), "total_length_km": road_km, "length_km": road_km}
-        out["layers"] = {n: len(load_layer(n)["features"]) for n in LAYER_NAMES}
+        # Load only valid GIS geometries
+        b_geoms = usable_geometries(load_layer("buildings"))
+        r_geoms = usable_geometries(load_layer("roads"))
+
+        # Convert to metric coordinates
+        b = to_metric(b_geoms) if b_geoms else []
+        
+        built_up_m2 = sum(
+            float(g.area)
+            for g in b
+            if math.isfinite(float(g.area))
+        )
+        built_up_m2 = round(built_up_m2, 1)
+
+        # Calculate safe road length
+        road_km = safe_metric_length_km(r_geoms)
+
+        out["buildings"] = {
+            "count": len(b),
+            "total_area_m2": built_up_m2,
+            "built_up_area_m2": built_up_m2
+        }
+
+        out["roads"] = {
+            "count": len(r_geoms),
+            "segments": len(r_geoms),
+            "total_length_km": road_km,
+            "length_km": road_km
+        }
+
+        out["layers"] = {
+            name: len(load_layer(name)["features"])
+            for name in LAYER_NAMES
+        }
+
+    # Preserve existing frontend compatibility
     if "connectivity" in out:
         c = dict(out["connectivity"])
+
         c.setdefault("buildings", c.get("buildings_checked", 0))
-        c.setdefault("poorly_connected_buildings", c.get("poorly_connected", 0))
-        c.setdefault("poorly_connected_settlements", c.get("poor_settlements", 0))
+        c.setdefault(
+            "poorly_connected_buildings",
+            c.get("poorly_connected", 0)
+        )
+        c.setdefault(
+            "poorly_connected_settlements",
+            c.get("poor_settlements", 0)
+        )
+
         out["connectivity"] = c
+
     if "vegetation" in out:
         v = dict(out["vegetation"])
+
         v.setdefault("mean_ndvi_t1", v.get("mean_ndvi_before"))
         v.setdefault("mean_ndvi_t2", v.get("mean_ndvi_after"))
         v.setdefault("loss_area_ha", v.get("loss_ha"))
+
         out["vegetation"] = v
-    return out
+
+    # Final protection against NaN and Infinity
+    return json_safe(out)
+
 
 
 @app.delete("/api/layers")

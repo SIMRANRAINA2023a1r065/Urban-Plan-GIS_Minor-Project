@@ -1,6 +1,7 @@
 """PostgreSQL / PostGIS persistence layer for Urban Planning Intelligence."""
 
 import json
+import math
 import os
 from pathlib import Path
 
@@ -126,6 +127,8 @@ def save_meta_db(meta: dict) -> None:
 
 def spatial_summary_db(layer_names: list[str]) -> dict:
     with _connect() as conn, conn.cursor() as cur:
+
+        # Count features in every layer
         cur.execute(
             """
             SELECT layer_name, COUNT(*) AS cnt
@@ -133,46 +136,98 @@ def spatial_summary_db(layer_names: list[str]) -> dict:
             GROUP BY layer_name;
             """
         )
-        counts = {row["layer_name"]: int(row["cnt"]) for row in cur.fetchall()}
+        counts = {
+            row["layer_name"]: int(row["cnt"])
+            for row in cur.fetchall()
+        }
 
+        # Building statistics: ignore empty or invalid geometries
         cur.execute(
             """
             SELECT
-                COUNT(*) AS cnt,
-                COALESCE(SUM(ST_Area(geom::geography)), 0) AS area_m2
+                COUNT(*) FILTER (
+                    WHERE geom IS NOT NULL
+                    AND NOT ST_IsEmpty(geom)
+                    AND ST_IsValid(geom)
+                ) AS cnt,
+
+                COALESCE(
+                    SUM(
+                        CASE
+                            WHEN geom IS NOT NULL
+                            AND NOT ST_IsEmpty(geom)
+                            AND ST_IsValid(geom)
+                            THEN ST_Area(geom::geography)
+                            ELSE 0
+                        END
+                    ), 0
+                ) AS area_m2
+
             FROM layer_features
             WHERE layer_name = 'buildings';
             """
         )
         b_row = cur.fetchone() or {"cnt": 0, "area_m2": 0}
 
+        # Road statistics: ignore empty or invalid geometries
         cur.execute(
             """
             SELECT
-                COUNT(*) AS cnt,
-                COALESCE(SUM(ST_Length(geom::geography)), 0) AS length_m
+                COUNT(*) FILTER (
+                    WHERE geom IS NOT NULL
+                    AND NOT ST_IsEmpty(geom)
+                    AND ST_IsValid(geom)
+                ) AS cnt,
+
+                COALESCE(
+                    SUM(
+                        CASE
+                            WHEN geom IS NOT NULL
+                            AND NOT ST_IsEmpty(geom)
+                            AND ST_IsValid(geom)
+                            THEN ST_Length(geom::geography)
+                            ELSE 0
+                        END
+                    ), 0
+                ) AS length_m
+
             FROM layer_features
             WHERE layer_name = 'roads';
             """
         )
         r_row = cur.fetchone() or {"cnt": 0, "length_m": 0}
 
-    built_up_m2 = round(float(b_row["area_m2"]), 1)
-    road_km = round(float(r_row["length_m"]) / 1000.0, 2)
+    # Ensure all calculated values are finite
+    area_m2 = float(b_row["area_m2"] or 0)
+    length_m = float(r_row["length_m"] or 0)
+
+    if not math.isfinite(area_m2):
+        area_m2 = 0.0
+
+    if not math.isfinite(length_m):
+        length_m = 0.0
+
+    built_up_m2 = round(area_m2, 1)
+    road_km = round(length_m / 1000.0, 2)
+
     return {
         "buildings": {
-            "count": int(b_row["cnt"]),
+            "count": int(b_row["cnt"] or 0),
             "total_area_m2": built_up_m2,
             "built_up_area_m2": built_up_m2,
         },
         "roads": {
-            "count": int(r_row["cnt"]),
-            "segments": int(r_row["cnt"]),
+            "count": int(r_row["cnt"] or 0),
+            "segments": int(r_row["cnt"] or 0),
             "total_length_km": road_km,
             "length_km": road_km,
         },
-        "layers": {n: counts.get(n, 0) for n in layer_names},
+        "layers": {
+            name: counts.get(name, 0)
+            for name in layer_names
+        },
     }
+
 
 
 def delete_all_db() -> None:
